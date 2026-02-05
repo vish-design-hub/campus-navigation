@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Offline Campus Navigation</title>
+  <style>
+    body {
+      font-family: Arial;
+      padding: 20px;
+      background: #f2f2f2;
+    }
+    button {
+      padding: 8px 12px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>Offline Campus Navigation</h2>
+<p id="output">Scan a QR code to begin</p>
+
+<select id="destination">
+  <option value="">Select Destination</option>
+  <option value="QR001">Main Gate</option>
+  <option value="QR002">Admin Block</option>
+  <option value="QR003">Library</option>
+</select>
+
+<br><br>
+<button onclick="navigate()">Navigate</button>
+
+<p id="route"></p>
+
+<script>
+/* ---------- IndexedDB Setup ---------- */
+let db;
+let currentLocation = null;
+
+let request = indexedDB.open("CampusDB", 1);
+
+request.onupgradeneeded = function (e) {
+  db = e.target.result;
+  let store = db.createObjectStore("locations", { keyPath: "id" });
+
+  store.add({
+    id: "QR001",
+    name: "Main Gate",
+    connectsTo: ["QR002"],
+    directions: "Walk straight for 50 meters"
+  });
+
+  store.add({
+    id: "QR002",
+    name: "Admin Block",
+    connectsTo: ["QR001", "QR003"],
+    directions: "Turn left from Main Gate"
+  });
+
+  store.add({
+    id: "QR003",
+    name: "Library",
+    connectsTo: ["QR002"],
+    directions: "First floor of Admin Block"
+  });
+};
+
+request.onsuccess = function (e) {
+  db = e.target.result;
+  getCurrentLocation();
+};
+
+/* ---------- Get QR Location ---------- */
+function getCurrentLocation() {
+  let params = new URLSearchParams(window.location.search);
+  let loc = params.get("loc");
+
+  if (!loc) {
+    document.getElementById("output").innerText =
+      "No QR scanned. Try ?loc=QR001";
+    return;
+  }
+
+  let tx = db.transaction("locations", "readonly");
+  let store = tx.objectStore("locations");
+  let req = store.get(loc);
+
+  req.onsuccess = function () {
+    if (req.result) {
+      currentLocation = req.result;
+      document.getElementById("output").innerText =
+        "You are at: " + req.result.name;
+    } else {
+      document.getElementById("output").innerText =
+        "Location not found";
+    }
+  };
+}
+
+/* ---------- Navigation ---------- */
+function navigate() {
+  let dest = document.getElementById("destination").value;
+
+  if (!dest || !currentLocation) {
+    alert("Select destination or scan QR");
+    return;
+  }
+
+  let tx = db.transaction("locations", "readonly");
+  let store = tx.objectStore("locations");
+  let req = store.get(dest);
+
+  req.onsuccess = function () {
+    if (currentLocation.connectsTo.includes(dest)) {
+      document.getElementById("route").innerText =
+        "Route: " + currentLocation.directions +
+        " → Reach " + req.result.name;
+    } else {
+      document.getElementById("route").innerText =
+        "No direct route available";
+    }
+  };
+}
+</script>
+
+</body>
+</html>
+
